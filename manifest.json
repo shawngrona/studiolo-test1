@@ -1,0 +1,31 @@
+{
+    "package_name": "studiolo-test1",
+    "id": "com.uaudio.studiolo-test1",
+    "manufacturer": "Universal Audio",
+    "categories": [
+        "Mixing & Mastering",
+        "Control"
+    ],
+    "name": "studiolo-test1",
+    "description": [
+        "A mixer for the open session styled after a late-80s cassette portastudio: ",
+        "a cassette deck with turning reels and an LCD tape counter over a mixer with tape scribble strips, colour-coded knobs and LED meters."
+    ],
+    "version": "0.2.0",
+    "sdk_version": "3.1.2",
+    "min_luna_version": "3.1.2",
+    "engines": [
+        "luna"
+    ],
+    "html": "index.html",
+    "icon": "icon.png",
+    "target": "app",
+    "targets": [
+        "app",
+        "wasm"
+    ],
+    "width": 1200,
+    "height": 800,
+    "screenshot": "screenshot.png",
+    "wasm_version": "1_0_0_12"
+}

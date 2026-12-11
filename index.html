@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta name="luna-devtools" content="off">
+  <meta name="luna-engine-url" content="/apps/luna/wasm/1_0_0_12/">
+  <meta name="luna-engine" content="wasm">
+  <link rel="icon" href="icon.png">
+  <meta charset="UTF-8">
+  <title>StudioLo</title>
+  <style>
+    /* A late-80s cassette portastudio: charcoal panel with white print, colour-coded knob rows
+       (orange EQ, blue and green effect sends, a cream pan), square switches, a black
+       fader bay with orange-lined caps, a cassette behind a smoked door, an LCD tape counter and a row of
+       dark transport keys. The EQ knobs drive LUNA Channel's EQ, the effect knobs the sends
+       to the Reverb and Delay buses; pan, faders and switches drive LUNA. */
+    :root {
+      color-scheme: dark;
+      --panel: #2e2e30; --panel-hi: #3a3a3c; --panel-lo: #262628; --seam: #111112; --seam-hi: #48484b;
+      --bay: #161617; --bay-hi: #202022;
+      --print: #ecece6; --print-dim: #a6a6a0; --accent: #e8472f;
+      --deck: #1e1e20; --deck-hi: #2b2b2e; --deck-print: #e4e4de;
+      --led-red: #ff3524; --led-amber: #ffb21e; --led-green: #52e04a;
+      --key: #242427; --key-hi: #3c3c40;
+      --key-h: 40px;
+      --k-red: #e5332a; --k-orange: #f2892b; --k-blue: #2f7fe3; --k-green: #34c24c; --k-cream: #e9e1c9;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; height: 100vh; display: flex; flex-direction: column; color: var(--print);
+      font: 12px/1.25 "Helvetica Neue", Helvetica, Arial, sans-serif;
+      background: #1a1a1b;
+    }
+    button, input { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    button:disabled { opacity: .45; cursor: default; }
+    .print { font-size: 9px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+
+    /* Charcoal panel: a faint fine grain over a soft vertical sheen. */
+    .panel {
+      background:
+        repeating-linear-gradient(0deg, #ffffff05 0 1px, #00000012 1px 2px),
+        linear-gradient(180deg, var(--panel-hi), var(--panel) 25%, var(--panel-lo) 100%);
+    }
+
+    /* ---------------------------------------------------------------- deck (header) */
+    header {
+      position: relative; display: flex; align-items: stretch; gap: 18px; padding: 8px 22px 10px;
+      background: repeating-linear-gradient(0deg, #ffffff04 0 1px, #00000014 1px 2px), linear-gradient(180deg, var(--deck-hi), var(--deck));
+      border-bottom: 3px solid #0a0a0a; color: var(--deck-print); box-shadow: inset 0 1px 0 #ffffff14;
+    }
+    /* Wordmark level with the key labels; the add buttons sit near the foot of the row. */
+    /* Wordmark, its print and the add row all centred on one another. */
+    .brand { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; padding: 9px 0 3px; }
+    .wordmark { position: relative; top: 2px; font: 500 22px/1 "Helvetica Neue", Helvetica, Arial, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: #f4f4ee; white-space: nowrap; }
+    .wordmark b { margin-left: .06em; color: var(--accent); font-weight: 600; letter-spacing: .14em; }
+    .brand .print { color: var(--print-dim); letter-spacing: .22em; }
+    /* ADD, printed, then two small panel switches (Track, Instrument), centred under the
+       wordmark near the foot of the deck row. */
+    .addrow { align-self: center; margin-top: auto; display: flex; align-items: center; gap: 6px; }
+    .addrow > .print { color: var(--print-dim); }
+    .addkey {
+      padding: 4px 9px; border: none; border-radius: 2px; color: #d6d6d0;
+      font-size: 9px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; white-space: nowrap;
+      background: linear-gradient(180deg, #4a4a4e, #2c2c2f); box-shadow: inset 0 1px 0 #ffffff22, inset 0 0 0 1px #000, 0 2px 0 #000, 0 3px 2px #0008;
+    }
+    .addkey:hover:not(:disabled) { color: #fff; }
+    .addkey:active:not(:disabled) { transform: translateY(1px); box-shadow: inset 0 1px 0 #ffffff18, inset 0 0 0 1px #000, 0 1px 0 #000; }
+
+    /* Vent grille: a bank of slots, as over a noise-reduction board. */
+    .vent {
+      flex: 0 1 320px; min-width: 0; align-self: center; height: 48px; border-radius: 3px;
+      background:
+        repeating-linear-gradient(90deg, #050505 0 5px, #0000 5px 11px) center / calc(100% - 16px) calc(100% - 14px) no-repeat,
+        linear-gradient(180deg, #1a1a1c, #232326);
+      box-shadow: inset 0 1px 3px #000, 0 1px 0 #ffffff12;
+    }
+
+    /* Cassette window: a compact cassette seen through the deck's smoked door. Its label carries
+       the session name, a click opens the session selector, and the hubs turn while LUNA plays. */
+    .cassette {
+      flex: none; display: block; align-self: center; padding: 4px 10px; border: none; border-radius: 4px; text-align: left;
+      background: linear-gradient(180deg, #3b3845cc, #25232dcc), #0d0d0e; box-shadow: inset 0 2px 8px #000, inset 0 0 0 1px #5a5666, 0 1px 0 #ffffff14;
+    }
+    .cassette:hover, .cassette:focus-visible { outline: none; box-shadow: inset 0 2px 8px #000, 0 0 0 2px var(--accent); }
+    /* The door clips the tape as it slides in and out (swapTape in main.js). */
+    .cassette { position: relative; overflow: hidden; }
+    .cassette.loading { cursor: progress; }
+    .cassette.loading .reel { animation-play-state: running; animation-duration: .9s; }
+    .cassette .label, .cassette .window, .cassette .reel, .cassette .lip { display: block; }
+    /* Smoked plastic shell, about a real cassette's proportions, with a screw in each lower corner. */
+    .shell {
+      position: relative; display: block; width: 140px; height: 86px; border-radius: 5px;
+      background:
+        radial-gradient(circle at 9px 77px, #8a8790 0 1px, #46434d 1px 2.5px, #0000 3px),
+        radial-gradient(circle at 131px 77px, #8a8790 0 1px, #46434d 1px 2.5px, #0000 3px),
+        linear-gradient(180deg, #2e2c34, #1c1b21);
+      box-shadow: inset 0 0 0 1px #4a4754, inset 0 1px 0 #ffffff1c, 0 2px 4px #000a;
+    }
+    /* Side A. */
+    .shell::before { content: 'A'; position: absolute; z-index: 1; left: 11px; top: 30px; font: 800 11px/1 "Helvetica Neue", Helvetica, Arial, sans-serif; color: #2a1608; }
+    /* The paper label: the name pencilled on its top line, colour bands under the window. */
+    .shell .label {
+      position: absolute; left: 7px; right: 7px; top: 5px; height: 58px; padding: 1px 6px 0; border-radius: 2px;
+      background:
+        linear-gradient(#2a160833, #2a160833) 4px 16px / calc(100% - 8px) 1px no-repeat,
+        linear-gradient(180deg, #ece3c8 0 82%, #f08a3c 82% 89%, #e5332a 89% 95%, #ece3c8 95%);
+      box-shadow: inset 0 0 0 1px #0000001a;
+      color: #1d2a63; font: 700 11px/15px "Marker Felt", "Comic Sans MS", "Chalkboard SE", sans-serif;
+      text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    /* The window cut through the label, a hub at each end and the wound tape around it. */
+    .shell .window {
+      position: absolute; left: 24px; right: 24px; top: 23px; height: 28px; border-radius: 14px; overflow: hidden;
+      background: linear-gradient(180deg, #3d3945, #1b1a20); box-shadow: inset 0 0 0 1px #0009, 0 0 0 1px #00000033;
+    }
+    .shell .window::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(160deg, #ffffff1f, #fff0 45%); }
+    .reel {
+      position: absolute; top: 6px; left: 6px; width: 16px; height: 16px; border-radius: 50%;
+      background:
+        radial-gradient(circle, #0000 0 5.5px, #ecebe4 5.5px 8px, #0000 8px),
+        radial-gradient(circle, #0c0c0d 0 3.5px, #0000 3.5px),
+        repeating-conic-gradient(#ecebe4 0 18deg, #0c0c0d 18deg 60deg);
+      box-shadow: 0 0 0 1px #3d2414, 0 0 0 13px #5b3820, 0 0 0 14px #2b190d;
+      animation: spin 1.6s linear infinite paused;
+    }
+    .reel + .reel { left: auto; right: 6px; box-shadow: 0 0 0 1px #3d2414, 0 0 0 5px #5b3820, 0 0 0 6px #2b190d; }
+    /* The head opening along the lower edge, the tape running across it. */
+    .shell .lip {
+      position: absolute; left: 26px; right: 26px; bottom: 0; height: 19px;
+      clip-path: polygon(9% 0, 91% 0, 100% 100%, 0 100%);
+      background:
+        radial-gradient(circle at 18% 9px, #050506 0 2.5px, #0000 3px),
+        radial-gradient(circle at 82% 9px, #050506 0 2.5px, #0000 3px),
+        linear-gradient(#050506, #050506) center 5px / 14px 9px no-repeat,
+        linear-gradient(#050506, #050506) 32% 6px / 8px 7px no-repeat,
+        linear-gradient(#050506, #050506) 68% 6px / 8px 7px no-repeat,
+        linear-gradient(#5b3820, #5b3820) center 12px / 100% 2px no-repeat,
+        linear-gradient(180deg, #3a3741, #25242a);
+    }
+    body.playing .reel { animation-play-state: running; }
+    /* No session: the door shows an empty bay, the size of the cassette, asking for one. */
+    .cassette .slot { display: none; }
+    .cassette.empty .shell { display: none; }
+    .cassette.empty .slot {
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+      width: 140px; height: 86px; border-radius: 5px; border: 1px dashed #6a6676; background: #0b0b0d99;
+      color: var(--print-dim); text-align: center;
+    }
+    .slot .eject { font-size: 16px; line-height: 1; color: var(--accent); }
+    .slot .print { color: var(--print); }
+    .slot .hint { font-size: 10px; line-height: 1.2; }
+    .cassette.empty:hover .slot, .cassette.empty:focus-visible .slot { border-color: var(--accent); color: var(--print); }
+    @keyframes spin { to { transform: rotate(-360deg); } }
+
+    /* Laid out like the transport beside it: a label row, a 5px gap, then the readout in its own
+       dark housing, so it is a key's height and its top lines up with the keys'. The status line
+       hangs below without affecting that. */
+    /* Counter, CLICK and the transport keys: one group, spaced evenly and closer than the rest. */
+    .deckcontrols { flex: none; display: flex; align-items: stretch; gap: 10px; }
+    .counterbox { position: relative; flex: none; display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 5px; }
+    .counterbox .print { text-align: center; }
+    .counterbox #counter { flex: 1; min-width: 128px; }
+    .counterbox .print { color: var(--print-dim); }
+    /* TEMPO, left of the counter: an LCD like the counter's with + stacked over - to its right. */
+    .tempobox { flex: none; display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 5px; }
+    .tempobox .print { color: var(--print-dim); text-align: center; }
+    .tempostep { display: flex; flex-direction: column; gap: 4px; }
+    .key.small { width: 30px; height: calc((var(--key-h) - 4px) / 2); font-size: 15px; line-height: 1; padding: 0; }
+    .key.small:active { transform: translateY(1px); box-shadow: inset 0 1px 0 #ffffff18, inset 0 0 0 1px #000, 0 1px 0 #000; }
+    #tempo { min-width: 84px; cursor: text; }
+    #tempo .tempoedit { width: 64px; padding: 0; border: none; outline: none; background: none; color: inherit; font: inherit; text-align: center; }
+    /* LCD tape counter and tempo: pale segments on a smoky blue glass. */
+    #counter, #tempo, #octave, #velocity {
+      display: flex; align-items: center; justify-content: center; height: var(--key-h);
+      padding: 0 12px; border-radius: 2px; text-align: center;
+      background: linear-gradient(180deg, #2a3a47, #1b2731); box-shadow: inset 0 2px 6px #000, inset 0 0 0 1px #0a1016, 0 1px 0 #ffffff14;
+      font: 600 24px/1 Menlo, "SF Mono", Consolas, monospace; font-variant-numeric: tabular-nums;
+      color: #cfe6f2; text-shadow: 0 0 4px #9fd3ee66;
+    }
+    #status { position: absolute; left: 50%; top: calc(100% - 4px); width: 150px; margin-left: -75px; min-height: 1.2em; font-size: 10px; color: var(--print-dim); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #status.error { color: #ff8a70; }
+
+    /* Piano-key transport. */
+    .transport { flex: none; display: flex; flex-direction: column; justify-content: center; gap: 5px; }
+    .keys { display: flex; gap: 6px; padding: 6px; border-radius: 3px; background: #0e0e0f; box-shadow: inset 0 2px 5px #000, 0 1px 0 #ffffff12; }
+    .keylabels { display: flex; gap: 6px; padding: 0 6px; }
+    .keylabels span { width: 54px; text-align: center; color: var(--print); }
+    /* Flat-faced square keys, as on the deck's transport row. */
+    .key {
+      width: 54px; height: var(--key-h); border: none; border-radius: 3px; color: #d6d6d0; font-size: 14px;
+      background: linear-gradient(180deg, #4a4a4e, #323235 45%, #28282b);
+      box-shadow: inset 0 1px 0 #ffffff24, inset 0 0 0 1px #000, 0 3px 0 #000, 0 4px 3px #0008;
+      transform: translateY(0); transition: transform .05s, box-shadow .05s;
+    }
+    .key:hover { color: #fff; }
+    .key:active, .key.on { transform: translateY(2px); box-shadow: inset 0 1px 0 #ffffff18, inset 0 0 0 1px #000, 0 1px 0 #000, 0 1px 2px #0008; }
+    #rec { color: var(--led-red); font-size: 18px; }
+    #rec.on { animation: blink 1s steps(1) infinite; }
+    #rec.on::after { content: ''; }
+    @keyframes blink { 50% { color: #ff9a8c; text-shadow: 0 0 8px var(--led-red); } }
+    #play.on { color: var(--led-green); text-shadow: 0 0 6px #52e04a; }
+    #rtz { font-size: 12px; letter-spacing: -2px; }
+    #loop svg { display: block; margin: auto; }
+    #loop.on { color: var(--led-amber); }
+    #loop.on svg { filter: drop-shadow(0 0 4px #ffb21e); }
+    #click svg { display: block; margin: auto; }
+    #click.on { color: var(--led-amber); }
+    #click.on svg { filter: drop-shadow(0 0 4px #ffb21e); }
+    /* QWERTY MIDI, right of the transport: Octave and Velocity LCDs with + over - like Tempo's,
+       under a QWERTY MIDI label with a rule out to either side. The label sits in the room above
+       their own labels, so the LCDs stay level with the keys beside them. */
+    .qwertygroup { position: relative; flex: none; display: flex; align-items: stretch; gap: 8px; }
+    .qwertygroup .grouplabel {
+      position: absolute; left: 0; right: 0; top: 1px;
+      display: flex; align-items: center; gap: 6px; color: var(--print); white-space: nowrap;
+    }
+    .qwertygroup .grouplabel::before, .qwertygroup .grouplabel::after { content: ''; flex: 1; height: 0; border-top: 1px solid #ffffff2a; }
+    #octave { min-width: 44px; }
+    #velocity { min-width: 64px; }
+    .qwertystep.idle :is(#octave, #velocity) { color: #7f97a5; text-shadow: none; }
+    /* No session open: only the cassette (to open or create one) and the status line show. The
+       rest keeps its place, so the deck does not shift when a session opens. */
+    body.nosession :is(.addrow, .tempobox, .counterbox, .transport, .qwertygroup) { visibility: hidden; }
+    body.nosession #status { visibility: visible; }
+
+    /* Narrow windows: a smaller cassette and keys, and no vent, so the deck row still fits. */
+    @media (max-width: 1440px) {
+      header { gap: 10px; padding-left: 14px; padding-right: 14px; }
+      .key, .keylabels span { width: 42px; }
+      .key.small { width: 26px; }
+      .deckcontrols { gap: 8px; }
+      .counterbox .print, .tempobox .print { letter-spacing: .06em; }
+      .counterbox #counter { min-width: 112px; }
+      #tempo { min-width: 76px; }
+      .vent { display: none; }
+      #octave { min-width: 38px; }
+      #velocity { min-width: 56px; }
+    }
+    /* Narrower still: tighter keys and smaller LCD digits. */
+    @media (max-width: 1320px) {
+      header { gap: 8px; padding-left: 10px; padding-right: 10px; }
+      .key, .keylabels span { width: 36px; }
+      .key.small { width: 24px; }
+      .deckcontrols { gap: 6px; }
+      #counter, #tempo, #octave, #velocity { font-size: 20px; padding: 0 8px; }
+      .counterbox #counter { min-width: 96px; }
+      #tempo { min-width: 66px; }
+      #octave { min-width: 30px; }
+      #velocity { min-width: 48px; }
+    }
+    .spacer { flex: 1; }
+
+    /* ---------------------------------------------------------------- popups */
+    .popup { position: absolute; top: calc(100% - 6px); z-index: 10; padding: 10px; border-radius: 5px; color: var(--deck-print);
+      background: linear-gradient(180deg, #37373a, #242426); border: 1px solid #000; box-shadow: 0 12px 30px #000a, inset 0 1px 0 #ffffff1c; }
+    .popup[hidden] { display: none; }
+    .popup button { background: linear-gradient(180deg, #4a4a4e, #2e2e31); border: 1px solid #000; border-radius: 3px; padding: 5px 12px; box-shadow: inset 0 1px 0 #ffffff1f; }
+    .popup input[type=text], .popup input[type=search] { width: 100%; background: #111113; border: 1px solid #000; border-radius: 3px; padding: 6px 8px; box-shadow: inset 0 1px 3px #000; }
+    .popup .error { color: #ff8a70; min-height: 1.3em; font-size: 12px; margin-top: 4px; }
+    .popup .note { color: #9a9a94; font-size: 11px; margin-top: 8px; }
+    .popup .actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+    .popup .primary, .tabs button.on, .seg button.on { background: linear-gradient(180deg, #e0663b, #b8431f); color: #fff; }
+    #sessionPop { left: 22px; width: 360px; }
+    .tabs { display: flex; gap: 4px; margin-bottom: 8px; }
+    .tabs button { flex: 1; padding: 5px; }
+    #sessionList { list-style: none; margin: 8px 0 0; padding: 0; max-height: 300px; overflow-y: auto; }
+    #sessionList li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 3px; cursor: pointer; }
+    #sessionList li:hover { background: #ffffff12; }
+    #sessionList li .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #sessionList li .when { color: #9a9a94; font-size: 11px; }
+    #sessionList li.open .n::after { content: 'open'; margin-left: 6px; font-size: 10px; padding: 1px 5px; border-radius: 2px; background: var(--accent); color: #fff; }
+    /* Download, on the open session's row: the wasm engine only, where the session lives in the browser. */
+    /* Download, at the deck's right end: a narrow key in its own housing, level with the transport
+       keys. The wasm engine only, where the session lives in the browser. Amber when a zip is
+       waiting for the click that saves it. */
+    .key.slim, .keylabels span.slim { width: 40px; }
+    .keylabels span.slim { overflow: visible; white-space: nowrap; display: flex; justify-content: center; }
+    #downloadGroup[hidden] { display: none; }
+    #downloadBtn svg { display: block; margin: auto; }
+    #downloadBtn.zipping svg { animation: pulse 1s ease-in-out infinite; }
+    #downloadBtn.ready { color: var(--led-amber); }
+    #downloadBtn.ready svg { filter: drop-shadow(0 0 4px #ffb21e); }
+    @keyframes pulse { 50% { opacity: .35; } }
+    @media (prefers-reduced-motion: reduce) { #downloadBtn.zipping svg { animation: none; opacity: .5; } }
+    #sessionList li.offline { opacity: .4; cursor: default; }
+    #sessionList li.offline .when::after { content: ' · offline'; }
+    #sessionList .empty { color: #9a9a94; cursor: default; }
+    #trackPop { position: fixed; width: 260px; }
+    /* Instrument browser: LUNA's instrument track presets and instrument presets, over a dimmed
+       page. The first pick makes the track, later picks replace its preset. */
+    #presetPanel { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: #000000a0; }
+    #presetPanel[hidden] { display: none; }
+    #presetPanel .sheet { width: min(640px, calc(100vw - 32px)); height: min(720px, calc(100vh - 32px)); display: flex; flex-direction: column; padding: 0;
+      color: var(--deck-print); background: linear-gradient(180deg, #37373a, #242426); border: 1px solid #000; border-radius: 5px; box-shadow: 0 12px 30px #000a, inset 0 1px 0 #ffffff1c; }
+    #presetPanel .head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #ffffff14; }
+    #presetPanel .head b { margin-right: auto; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; }
+    #presetPanel button { background: linear-gradient(180deg, #4a4a4e, #2e2e31); border: 1px solid #000; border-radius: 3px; padding: 4px 10px; box-shadow: inset 0 1px 0 #ffffff1f; }
+    #presetSearch { flex: 1; background: #111113; border: 1px solid #000; border-radius: 3px; padding: 6px 8px; box-shadow: inset 0 1px 3px #000; }
+    #presetCount { color: var(--print-dim); font-size: 11px; }
+    #presetTags { border-bottom: 1px solid #ffffff14; }
+    #presetTags[hidden] { display: none; }
+    #presetChosen { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 32px; padding: 6px 12px; }
+    #presetChosen .label { color: var(--print-dim); margin-right: 4px; }
+    #presetChosen .none { color: #8a8a84; font-size: 11px; }
+    #presetPanel button.tag { font-size: 11px; padding: 2px 8px; border-radius: 10px; }
+    #presetPanel button.tag.on, #presetChosen button.tag { background: linear-gradient(180deg, #e0663b, #b8431f); color: #fff; }
+    #presetChosen button.tag::after { content: ' ×'; }
+    #presetChosen button.clear { margin-left: auto; font-size: 11px; padding: 2px 8px; }
+    #presetTabs { display: flex; gap: 2px; padding: 4px 12px 0; }
+    #presetPanel #presetTabs button { border-radius: 4px 4px 0 0; border-bottom: none; font-size: 9px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--print-dim); background: transparent; box-shadow: none; }
+    #presetPanel #presetTabs button.on { background: #1b1b1d; color: var(--print); }
+    #presetTabs .n { margin-left: 6px; padding: 0 5px; border-radius: 8px; background: var(--accent); color: #fff; }
+    #presetGroupTags { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 12px 10px; background: #1b1b1d; max-height: 30vh; overflow-y: auto; }
+    #presetList { list-style: none; margin: 0; padding: 4px 6px 8px; overflow-y: auto; flex: 1; }
+    #presetList li { display: flex; align-items: baseline; gap: 8px; padding: 5px 8px; border-radius: 3px; cursor: pointer; }
+    #presetList li:hover { background: #ffffff12; }
+    #presetList li .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #presetList li .k { color: var(--print-dim); font-size: 11px; }
+    #presetList li.instrument .k { color: var(--k-cream); }
+    #presetList li.current { background: #e8472f26; box-shadow: inset 3px 0 var(--accent); }
+    #presetList li.busy { opacity: .5; }
+    #presetList li.empty { color: var(--print-dim); cursor: default; }
+    /* Right-click menu on a track's name: its name, then the actions. */
+    .popup.menu { position: fixed; top: 0; min-width: 160px; padding: 6px; }
+    .menu .title { padding: 2px 8px 6px; font-size: 11px; color: var(--print-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
+    .menu button { display: block; width: 100%; text-align: left; padding: 5px 10px; border: none; border-radius: 3px; background: none; box-shadow: none; }
+    #inputMenu .items { max-height: 320px; overflow-y: auto; }
+    #inputMenu .items .current::before { content: '✓'; display: inline-block; width: 14px; margin-left: -4px; }
+    #inputMenu .items button:not(.current) { padding-left: 22px; }
+    .menu .note { padding: 4px 8px; font-size: 11px; color: var(--print-dim); }
+    .menu button:hover, .menu button:focus-visible { outline: none; background: linear-gradient(180deg, #e0663b, #b8431f); color: #fff; }
+    /* Effect panel: a Reverb or Delay bus's settings, opened from its Settings button. A dark
+       plate like the deck's popups, the module's knob colour for its knobs and lit buttons,
+       each knob over its reading on a small LCD and its printed name. */
+    .popup.fxpanel { position: fixed; top: 0; width: 330px; padding: 10px 12px 12px; }
+    .fxpanel .fxhead { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid #ffffff1c; }
+    .fxpanel .fxname { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+    .fxpanel .fxtitle { font-size: 12px; letter-spacing: .2em; color: var(--print); }
+    .fxpanel .fxbus { font-size: 10px; color: var(--print-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .fxpanel .fxpower, .fxpanel .fxswitch { padding: 4px 9px; font-size: 10px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+    .fxpanel .fxpower.on, .fxpanel .fxswitch.on, .fxpanel .fxtypes button.on { background: linear-gradient(180deg, var(--fx-hi), var(--fx)); color: #fff; }
+    .fxpanel .fxclose { padding: 2px 8px; font-size: 14px; line-height: 1; }
+    .fxpanel.blue { --fx: #1f5fae; --fx-hi: var(--k-blue); }
+    .fxpanel.green { --fx: #1f8a35; --fx-hi: var(--k-green); }
+    .fxpanel .fxtypes button { padding: 5px 4px; font-size: 10px; white-space: nowrap; }
+    .fxpanel .fxtypes button:last-child { border-radius: 0 3px 3px 0; }
+    .fxpanel .fxswitches { display: flex; gap: 6px; margin-top: 8px; }
+    .fxpanel .fxswitches[hidden] { display: none; }
+    .fxpanel .fxknobs { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 10px 6px; margin-top: 12px; }
+    .fxpanel .fxknob { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+    .fxpanel .fxknob .knob { width: 38px; height: 38px; }
+    .fxpanel .fxknob .val { width: 64px; padding: 1px 4px; border: none; border-radius: 2px; background: #0d0d0e; box-shadow: inset 0 1px 2px #000;
+      color: var(--led-amber); font: 10px/1.3 Menlo, Consolas, monospace; text-align: center; outline: none; cursor: text; }
+    .fxpanel .fxknob .val:focus { box-shadow: inset 0 1px 2px #000, 0 0 0 1px var(--fx-hi); }
+    .fxpanel .fxknob .val::selection { background: var(--fx-hi); color: #fff; }
+    .fxpanel .fxknob .print { font-size: 8px; color: var(--print-dim); letter-spacing: .1em; }
+    .fxpanel.off .fxtypes, .fxpanel.off .fxswitches, .fxpanel.off .fxknobs { opacity: .45; }
+    /* While a panel is open nothing selects, behind it or in it, except the knobs' readings. */
+    body.fxopen, body.fxopen * { -webkit-user-select: none; user-select: none; }
+    body.fxopen .fxpanel .fxknob .val { -webkit-user-select: text; user-select: text; }
+    /* The Settings button on an effect bus: the Input button's plate with the module's colour. */
+    .strip .inputsel.fxedit .inname { color: #fff; }
+    .strip .inputsel.fxedit.blue { box-shadow: inset 0 1px 0 #ffffff1c, inset 0 0 0 1px #000, inset 0 -2px 0 var(--k-blue), 0 2px 0 #000; }
+    .strip .inputsel.fxedit.green { box-shadow: inset 0 1px 0 #ffffff1c, inset 0 0 0 1px #000, inset 0 -2px 0 var(--k-green), 0 2px 0 #000; }
+    .seg { display: flex; margin-top: 8px; }
+    .seg button { flex: 1; border-radius: 0; }
+    .seg button:first-child { border-radius: 3px 0 0 3px; }
+    .seg button:last-child { border-radius: 0 3px 3px 0; }
+
+    /* ---------------------------------------------------------------- mixer panel */
+    main { flex: 1; overflow: auto; }
+    /* The fader bay is one black band across the whole panel, as on the deck: it starts under the
+       tallest module's switches and runs down to the timeline. main.js measures --upper-h (the
+       tallest upper section), --bay-top (where the bay begins) and --fader-h (the fader travel). */
+    #strips {
+      --upper-h: 330px; --bay-top: 347px; --fader-h: 170px;
+      position: relative; display: flex; min-height: 100%; min-width: max-content; align-items: stretch; padding: 10px 18px 0;
+      background: linear-gradient(180deg, #0000 0 var(--bay-top), #050505 var(--bay-top) calc(var(--bay-top) + 2px), var(--bay-hi) calc(var(--bay-top) + 2px), var(--bay) calc(var(--bay-top) + 26px));
+    }
+    #strips::before, #strips::after { /* panel screws */
+      content: ''; position: absolute; top: 5px; width: 8px; height: 8px; border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #9a9a96, #3a3a3a); box-shadow: inset 0 0 0 1px #0008;
+    }
+    #strips::before { left: 5px; }
+    #strips::after { right: 5px; }
+
+    .strip {
+      width: 84px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px 6px 0;
+      border-right: 1px solid var(--seam); box-shadow: 1px 0 0 var(--seam-hi);
+    }
+    .strip:first-child { border-left: 1px solid var(--seam); box-shadow: 1px 0 0 var(--seam-hi), inset 1px 0 0 var(--seam-hi); }
+    /* Focused channel: the module is lit, with an orange bar across its foot. */
+    .strip.focused { background: linear-gradient(180deg, #ffffff12, #ffffff06); }
+    .strip.focused .bay { box-shadow: inset 0 -4px 0 var(--accent); }
+    .strip.focused .chnum { color: var(--accent); }
+
+    /* INPUT selector under an audio track's name tape: the input's name on a dark plate, like
+       the input legend printed across the top of each channel. */
+    .strip .inputsel {
+      width: 100%; display: flex; flex-direction: column; align-items: stretch; gap: 1px; padding: 3px 4px 4px; margin-top: 3px;
+      border: none; border-radius: 2px; color: #d6d6d0; text-align: center;
+      background: linear-gradient(180deg, #3e3e42, #26262a); box-shadow: inset 0 1px 0 #ffffff1c, inset 0 0 0 1px #000, 0 2px 0 #000;
+    }
+    .strip .inputsel .print { font-size: 7px; color: var(--print-dim); letter-spacing: .14em; }
+    .strip .inputsel .inname { font-size: 9px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .strip .inputsel:hover .inname { color: #fff; }
+    /* Other strips keep the same space, so every name tape lines up. */
+    .strip .inputsel.blank { visibility: hidden; }
+    .strip .inputsel[aria-expanded="true"], .strip .inputsel:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--accent), 0 2px 0 #000; }
+
+    /* Scribble strip: a piece of masking tape with a pencil-ish name and the track colour. */
+    .strip .tape {
+      width: 100%; padding: 4px 4px 3px; border-radius: 1px; transform: rotate(-.6deg);
+      background: linear-gradient(180deg, #f1e7c8, #e6d9b2); box-shadow: 0 1px 2px #0008;
+      border-top: 3px solid var(--chcolor, #888);
+    }
+    .strip:nth-child(even) .tape { transform: rotate(.5deg); }
+    .strip .name, .strip .rename { width: 100%; text-align: center; font: 700 12px/1.2 "Marker Felt", "Comic Sans MS", "Chalkboard SE", sans-serif; color: #26221a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: text; }
+    .strip .rename { display: block; margin: 0; padding: 0; border: none; border-radius: 1px; background: #fff8e0; outline: 1px solid var(--accent); text-overflow: clip; }
+
+    /* Section print: small white caps, a hairline under the ones that head a group. */
+    .strip .print { color: var(--print); }
+    .strip .legend { display: flex; justify-content: space-between; width: 100%; font-size: 7px; font-weight: 700; letter-spacing: .08em; color: var(--print-dim); }
+
+    /* A section heading over its rows, with the same hairline as a group. */
+    .strip .ksection { align-self: stretch; margin-top: 4px; padding-top: 3px; border-top: 1px solid #ffffff2a; font-size: 11px; letter-spacing: .14em; text-align: left; }
+    /* EQ and sends: larger knobs in a column, each label printed under its knob. */
+    .strip .eqgrid { align-self: stretch; display: flex; flex-direction: column; align-items: center; gap: 3px; margin: 1px 0 4px; }
+    .strip .eqband { display: flex; flex-direction: column; align-items: center; gap: 1px; }
+    .strip .eqband .knob.eq { width: 32px; height: 32px; }
+    .strip .eqband .print { font-size: 8px; text-transform: none; letter-spacing: .02em; white-space: nowrap; }
+    /* Without LUNA Channel in the console slot the EQ dims; a click there inserts it. An effect
+       send not routed to its Reverb or Delay bus dims the same way; a click routes it. */
+    .strip .eqgrid.dim, .strip .eqband.dim { opacity: .35; cursor: pointer; }
+    /* A bus strip's FX block holds its place unseen, so its pan starts level with the tracks'. */
+    .strip .fxspacer { align-self: stretch; display: flex; flex-direction: column; align-items: center; gap: 3px; visibility: hidden; pointer-events: none; }
+    .strip .eqgrid.dim .knob.deco, .strip .eqband.dim .knob.deco { cursor: pointer; }
+    .strip .eqgrid.dim:focus-visible, .strip .eqband.dim:focus-visible { opacity: .6; outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+    /* Knob: a coloured cap with a white pointer on a black knurled skirt. --knob is the cap
+       colour and --turn its angle. */
+    .knob {
+      --turn: 0deg; --knob: var(--k-cream); position: relative; width: 34px; height: 34px; border-radius: 50%; cursor: ns-resize; touch-action: none; outline: none;
+    }
+    .knob::before { /* scale ticks around the skirt */
+      content: ''; position: absolute; inset: -2px; border-radius: 50%;
+      background: repeating-conic-gradient(from -150deg, #ffffff66 0 2deg, #0000 2deg 30deg);
+      -webkit-mask: radial-gradient(circle, #0000 0 62%, #000 63%);
+              mask: radial-gradient(circle, #0000 0 62%, #000 63%);
+      clip-path: polygon(50% 50%, 0 100%, 0 0, 100% 0, 100% 100%);
+    }
+    .knob .cap {
+      position: absolute; inset: 3px; border-radius: 50%; transform: rotate(var(--turn));
+      background:
+        radial-gradient(circle closest-side at 50% 36%, #ffffff70 0, #ffffff00 55%),
+        radial-gradient(circle closest-side, #0000 0 66%, #00000059 76%, #0000 77%),
+        radial-gradient(circle closest-side, var(--knob) 0 76%, #0000 77%),
+        repeating-conic-gradient(#0a0a0a 0 8deg, #2c2c2e 8deg 16deg);
+      box-shadow: 0 2px 3px #000a, inset 0 0 0 1px #000;
+    }
+    .knob .cap::after { content: ''; position: absolute; left: 50%; top: 13%; width: 2px; height: 34%; margin-left: -1px; border-radius: 1px; background: var(--pointer, #fbfbf6); box-shadow: 0 0 1px #0006; }
+    .knob:focus-visible .cap { box-shadow: 0 2px 3px #000a, 0 0 0 2px var(--accent); }
+    .knob.deco { cursor: default; }
+    .knob.orange { --knob: var(--k-orange); }
+    .knob.blue { --knob: var(--k-blue); }
+    .knob.green { --knob: var(--k-green); }
+    .knob.cream { --knob: var(--k-cream); --pointer: #2a2a2a; }
+
+    /* Rotary pan: the cap turns with --turn; drag up/down, double-click centres. */
+    .strip .panblock { width: 100%; margin-top: 4px; padding-top: 3px; border-top: 1px solid #ffffff2a; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+    /* PAN heading styled like the EQ and FX headings. */
+    .strip .panblock .print { align-self: flex-start; font-size: 11px; letter-spacing: .14em; }
+    .strip .pan { display: flex; gap: 8px; align-items: center; justify-content: center; height: 36px; }
+    .pan.stereo { gap: 4px; }
+    .pan.stereo .knob { width: 30px; height: 30px; }
+
+    /* Fader bay: the black band along the foot of every module, with the fader, meter and
+       channel number. */
+    /* Everything above the bay: input, tape, EQ, FX, pan and switches, the same height in every module. */
+    .strip .upper { flex: none; height: var(--upper-h); width: 100%; display: flex; flex-direction: column; align-items: center; gap: 3px; padding-bottom: 6px; }
+    .strip .upper.measuring { height: auto; }
+    /* The bay takes the height left under the upper sections, at least --bay-min: with less
+       than STRIP_FADER_MIN_PX (main.js) the panel turns .compact, each fader becomes a gain knob
+       and the bay can shrink further before the panel scrolls. */
+    #strips.compact { --bay-min: 110px; }
+    #strips.compact .fadertrack { display: none; }
+    #strips.compact .gainknob { display: flex; }
+    .strip .bay {
+      flex: 1 0 var(--bay-min, 130px); align-self: stretch; margin: 0 -6px; padding: 14px 6px 8px; display: flex; flex-direction: column; align-items: center; gap: 2px;
+    }
+
+    /* Long-throw fader. The input is a horizontal range turned upright, which styles the same in
+       every engine; the cap is its thumb. */
+    /* --cap-len is the cap's height on screen; main.js CAP_PX must match it. */
+    .faderrow { flex: 1 1 0; min-height: 0; display: flex; gap: 6px; align-items: stretch; --cap-len: 42px; }
+    .fadertrack {
+      position: relative; width: 36px;
+      background: linear-gradient(90deg, #0000 0 16px, #000 16px 20px, #0000 20px) center / 100% calc(100% - var(--cap-len)) no-repeat;
+    }
+    /* dB scale from LUNA's taper (main.js): the cap's centre travels from half a cap above the
+       bottom to half a cap below the top, so a mark at --n sits there. The number is printed left of the
+       slot, as on LUNA's faders, with a tick either side of the slot. */
+    .scale { position: absolute; inset: 0; pointer-events: none; }
+    .scale .mark {
+      position: absolute; left: 0; bottom: calc(var(--cap-len) / 2 + var(--n) * (100% - var(--cap-len))); height: 9px; transform: translateY(50%);
+      font-size: 8px; font-weight: 700; line-height: 9px; color: var(--print-dim); font-variant-numeric: tabular-nums;
+      width: 11px; text-align: right;
+    }
+    .scale .mark::before, .scale .mark::after { content: ''; position: absolute; top: 4px; height: 1px; background: #c8c8c2; }
+    .scale .mark::before { left: 12px; width: 3px; }
+    .scale .mark::after { left: 21px; width: 7px; }
+    .fader {
+      -webkit-appearance: none; appearance: none; position: absolute; left: 50%; top: 50%; height: 36px; margin: 0;
+      transform: translate(-50%, -50%) rotate(-90deg); background: none; cursor: grab; touch-action: none;
+      width: var(--fader-h);
+    }
+    .fader:active { cursor: grabbing; }
+    .fader:focus { outline: none; }
+    .fader::-webkit-slider-runnable-track { height: 36px; background: none; }
+    .fader::-moz-range-track { height: 36px; background: none; }
+    /* Cap: a tall grey block, as on a Portastudio. The thumb is turned upright with the input,
+       so its x runs bottom to top on screen and its y left to right. Layers, top first: a short
+       index line across the middle, the smooth band it sits in, horizontal ridges (a dark groove
+       under a lit edge), side shading, and the body, lighter on its top face. */
+    .fader::-webkit-slider-thumb {
+      -webkit-appearance: none; width: var(--cap-len); height: 32px; margin-top: 2px; border-radius: 3px;
+      background:
+        linear-gradient(var(--capline, #f2892b), var(--capline, #f2892b)) center / 3px 20px no-repeat,
+        linear-gradient(90deg, #0000 0 16px, #3e3e42 16px 26px, #0000 26px),
+        repeating-linear-gradient(90deg, #0000 0 2px, #0007 2px 3px, #ffffff1c 3px 4px),
+        linear-gradient(180deg, #0003, #0000 25% 75%, #0004),
+        linear-gradient(90deg, var(--cap, #2c2c30), var(--cap-hi, #4a4a4e) 72%, var(--cap-top, #5f5f63));
+      box-shadow: -3px 0 5px #000c, inset 0 0 0 1px #000, inset -2px 0 0 #ffffff14;
+    }
+    .fader::-moz-range-thumb {
+      width: var(--cap-len); height: 32px; border-radius: 3px; border: 1px solid #000;
+      background:
+        linear-gradient(var(--capline, #f2892b), var(--capline, #f2892b)) center / 3px 20px no-repeat,
+        linear-gradient(90deg, #0000 0 16px, #3e3e42 16px 26px, #0000 26px),
+        repeating-linear-gradient(90deg, #0000 0 2px, #0007 2px 3px, #ffffff1c 3px 4px),
+        linear-gradient(90deg, var(--cap, #2c2c30), var(--cap-hi, #4a4a4e) 72%, var(--cap-top, #5f5f63));
+    }
+    .strip.bus { --capline: #c8c8c2; }
+    .strip.master { --capline: var(--k-red); }
+
+    /* LED ladder meter: dim segments behind, lit segments masked out of the same ladder. */
+    .meter { position: relative; display: flex; gap: 2px; padding: 12px 3px 3px; border-radius: 2px; cursor: pointer; background: #050505; box-shadow: inset 0 1px 3px #000, 0 1px 0 #ffffff12; }
+    .meter .clipled { position: absolute; top: 3px; left: 3px; right: 3px; height: 5px; border-radius: 1px; background: #4a1410; }
+    .meter.clip .clipled { background: var(--led-red); box-shadow: 0 0 6px var(--led-red); }
+    .meter .stream {
+      position: relative; width: 7px; overflow: hidden;
+      background: linear-gradient(to top, #133a14 0 70%, #4a3508 70% 88%, #4a1410 88%);
+      -webkit-mask: repeating-linear-gradient(to top, #000 0 4px, #0000 4px 6px);
+              mask: repeating-linear-gradient(to top, #000 0 4px, #0000 4px 6px);
+    }
+    /* The lit ladder is drawn once at full height and revealed by transforms alone (bindMeter in
+       main.js): <i> slides down by the unlit share and its <u> slides back up by the same, so the
+       LEDs stay put while the window over them moves. The peak line rides on <b> the same way.
+       A transform is the compositor's job; a height change repainted the panel around every bar
+       at the meter rate, which WebKit (LUNA's page view) could not keep up with. */
+    .meter .stream i, .meter .stream u, .meter .stream b { position: absolute; inset: 0; transform: translateY(100%); will-change: transform; }
+    .meter .stream i { overflow: hidden; }
+    .meter .stream u { transform: translateY(-100%); background: linear-gradient(to top, var(--led-green) 0 70%, var(--led-amber) 70% 88%, var(--led-red) 88%) bottom / 100% calc(var(--fader-h) - 15px) no-repeat; }
+    .meter .stream b::after { content: ''; position: absolute; left: 0; right: 0; top: -3px; height: 3px; background: #fff; opacity: .85; }
+    .db { min-height: 1.2em; font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--print); visibility: hidden; }
+    .strip.adjusting .db { visibility: visible; }
+
+    /* Square switches with an LED above the cap, like the assign and record-function rows. */
+    .buttons { display: flex; gap: 6px; }
+    .buttons button {
+      position: relative; width: 30px; height: 22px; margin-top: 8px; padding: 0; border: none; border-radius: 2px; color: #d6d6d0; font-size: 9px; font-weight: 700; letter-spacing: .04em;
+      background: linear-gradient(180deg, #4a4a4e, #2c2c2f); box-shadow: inset 0 1px 0 #ffffff22, inset 0 0 0 1px #000, 0 2px 0 #000, 0 3px 2px #0008;
+    }
+    .buttons button:active { transform: translateY(1px); box-shadow: inset 0 1px 0 #ffffff18, inset 0 0 0 1px #000, 0 1px 0 #000; }
+    .buttons button::before { content: ''; position: absolute; top: -7px; left: 50%; width: 6px; height: 4px; margin-left: -3px; border-radius: 1px; background: #3a1c18; box-shadow: inset 0 0 0 1px #0008; }
+    .buttons button.mute.on::before { background: var(--led-red); box-shadow: 0 0 5px var(--led-red); }
+    .buttons button.solo.on::before { background: var(--led-amber); box-shadow: 0 0 5px var(--led-amber); }
+    .buttons button.arm { color: #ff8a78; }
+    .buttons button.arm.on::before { background: var(--led-red); box-shadow: 0 0 5px var(--led-red); animation: ledblink 1s steps(1) infinite; }
+    .buttons button.mon.on::before { background: var(--led-green); box-shadow: 0 0 5px var(--led-green); }
+    .buttons button.mon.live { box-shadow: inset 0 1px 0 #ffffff22, inset 0 0 0 1px #000, 0 2px 0 #000, 0 0 0 2px var(--led-green); }
+    @keyframes ledblink { 50% { background: #3a1c18; box-shadow: none; } }
+
+    .chnum { padding-top: 4px; font: 700 16px/1 "Helvetica Neue", Helvetica, Arial, sans-serif; color: var(--print); }
+    .chnum.word { font-size: 9px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; padding-top: 7px; }
+    .strip.master .chnum { color: var(--accent); }
+
+
+    /* ---------------------------------------------------------------- audio drops */
+    /* A file dragged over the mixer lights it; over the timeline, a line marks where it lands. */
+    body.drop-mixer main.panel { box-shadow: inset 0 0 0 2px var(--accent); }
+    body.drop-timeline #tlCanvas { box-shadow: inset 0 0 0 2px var(--accent); }
+    #tlDrop { position: fixed; z-index: 20; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; box-shadow: 0 0 6px var(--accent); }
+    #tlDrop[hidden] { display: none; }
+
+    /* ---------------------------------------------------------------- timeline (footer) */
+    /* The whole session for one audio track, drawn on a canvas: a bar ruler, the track's clips
+       in its colour with their waveforms, and the playhead as a red LED line. */
+    #timeline {
+      position: relative; flex: none; display: grid; column-gap: 12px; row-gap: 4px; padding: 8px 22px 10px 10px;
+      grid-template-columns: 138px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
+      background: repeating-linear-gradient(0deg, #ffffff04 0 1px, #00000014 1px 2px), linear-gradient(180deg, var(--deck-hi), var(--deck));
+      border-top: 3px solid #0a0a0a; color: var(--deck-print); box-shadow: inset 0 1px 0 #ffffff14;
+    }
+    #timeline[hidden] { display: none; }
+    /* Grip along the top edge: drag to resize the timeline, double-click to reset. It covers the
+       3px black line and the 8px of grey below it (the footer's top padding), 11px in all; the
+       dots sit in the grey, a pixel below the line (grip y 5..8). */
+    #tlGrip { position: absolute; left: 0; right: 0; top: -3px; height: 11px; z-index: 2; cursor: row-resize; touch-action: none; outline: none; }
+    /* Keep the resize cursor for the whole drag, even off the bar. */
+    body.tl-resizing, body.tl-resizing * { cursor: row-resize !important; }
+    #tlGrip::before {
+      content: ''; position: absolute; left: 50%; top: 5px; width: 42px; height: 3px; margin-left: -21px;
+      background: radial-gradient(circle, #9a9a94 0 1px, #0000 1.5px) 0 0 / 6px 3px repeat-x;
+    }
+    #tlGrip:hover::before, #tlGrip:focus-visible::before, #tlGrip.dragging::before { background-image: radial-gradient(circle, var(--accent) 0 1.5px, #0000 1.5px); }
+    /* Tall, the head column is the tape label, the M, S, REC and MON switches, and the fader and
+       meter under them, beside the canvas. Short (.compact), the gain knob and meter move to a
+       column of their own between the head and the canvas. */
+    #timeline.compact { grid-template-columns: 138px auto minmax(0, 1fr); grid-template-rows: auto; }
+    #timeline .tlhead { grid-column: 1; grid-row: 1; align-self: start; display: flex; flex-direction: column; justify-content: flex-start; gap: 2px; }
+    #tlName {
+      padding: 4px 6px 3px; border-radius: 1px; border-top: 3px solid var(--chcolor, #888); transform: rotate(-.6deg);
+      background: linear-gradient(180deg, #f1e7c8, #e6d9b2); color: #26221a; box-shadow: 0 1px 1px #0006;
+      font: 700 12px/1.2 "Marker Felt", "Comic Sans MS", "Chalkboard SE", sans-serif; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    /* The shown track's fader and meter; .compact swaps the fader for a gain knob. The dB
+       readout floats over the top while adjusting. */
+    #timeline .tlgain { grid-column: 1; grid-row: 2; min-height: 0; position: relative; display: flex; justify-content: center; gap: 6px; align-items: stretch; --cap-len: 42px; }
+    #timeline:not(.compact) .tlgain { margin-top: 8px; } /* clear of the switches above */
+    #timeline.compact .tlgain { grid-column: 2; grid-row: 1; justify-content: flex-start; }
+    #timeline .tlgain .fadertrack { flex: none; }
+    .gainknob { display: none; align-items: center; justify-content: center; width: 40px; } /* shown in .compact */
+    #timeline.compact .tlgain .fadertrack { display: none; }
+    /* The knob stays level with the head (label and switches) however short the timeline is;
+       main.js measures --tlhead-h. */
+    #timeline.compact .tlgain .gainknob { display: flex; align-self: flex-start; height: var(--tlhead-h, 56px); }
+    #timeline .tlgain .db { position: absolute; left: 50%; top: 0; transform: translateX(-50%); z-index: 1; padding: 1px 4px; border-radius: 2px; background: #000c; white-space: nowrap; }
+    #timeline .tlgain.adjusting .db { visibility: visible; }
+    #timeline.compact #tlCanvas { grid-column: 3; grid-row: 1; }
+    /* The playhead: its own composited layer over the canvas, moved by a transform (placePlayhead in
+       main.js), so following playback repaints neither the canvas nor the panel. */
+    #tlPlayhead { position: absolute; left: 0; top: 0; width: 2px; pointer-events: none; background: #ff3524; box-shadow: 0 0 4px #ff3524aa; will-change: transform; }
+    #tlPlayhead[hidden] { display: none; }
+    .knob.gain { --knob: #3a3a3e; }
+    #tlCanvas { grid-column: 2; grid-row: 1 / 3; min-width: 0; width: 100%; height: var(--tl-h, 168px); cursor: text; touch-action: none; border-radius: 3px; background: #0d0d0e; box-shadow: inset 0 2px 6px #000, 0 1px 0 #ffffff1c; }
+  </style>
+</head>
+<body class="nosession">
+  <header>
+    <div class="brand">
+      <div class="wordmark">Studio<b>Lo</b></div>
+      <div class="print">Multitrack cassette</div>
+      <div class="addrow" role="group" aria-label="Add">
+        <span class="print">Add</span>
+        <button id="addTrack" class="addkey" disabled title="Add an audio track">Track</button>
+        <button id="addInstrument" class="addkey" disabled title="Add an instrument track from a track preset or an instrument preset">Instrument</button>
+      </div>
+    </div>
+
+    <button id="sessionBtn" class="cassette empty" title="Open or create a session" aria-haspopup="dialog">
+      <span class="slot"><span class="eject">⏏</span><span class="print">No session</span><span class="hint">Click to open<br>or create one</span></span>
+      <span class="shell"><span id="sessionName" class="label"></span><span class="window"><span class="reel"></span><span class="reel"></span></span><span class="lip"></span></span>
+    </button>
+
+    <div class="deckcontrols">
+    <div class="tempobox">
+      <div class="print">Tempo · BPM</div>
+      <div class="keys">
+        <div id="tempo" title="Tempo at the playhead; double-click to type one">---.-</div>
+        <div class="tempostep">
+          <button id="tempoUp" class="key small" title="Tempo up 1 BPM (Shift: 0.1)" aria-label="Tempo up">+</button>
+          <button id="tempoDown" class="key small" title="Tempo down 1 BPM (Shift: 0.1)" aria-label="Tempo down">−</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="counterbox">
+      <div class="print">Tape counter · Bar | Beat</div>
+      <div class="keys"><div id="counter">-|-</div></div>
+      <div id="status">connecting…</div>
+    </div>
+
+    <div class="transport">
+      <div class="keylabels print"><span>Click</span></div>
+      <div class="keys">
+        <button id="click" class="key" title="Click (metronome) on or off" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M9 3h6l4 18H5z"/><path d="M12 16l5-9"/><path d="M7.5 16h9"/></svg></button>
+      </div>
+    </div>
+
+    <div class="transport">
+      <div class="keylabels print"><span>RTZ</span><span>Rec</span><span>Play</span><span>Stop</span><span>Loop</span></div>
+      <div class="keys">
+        <button id="rtz" class="key" title="Return to zero (the arrangement start)">|◀◀</button>
+        <button id="rec" class="key" title="Record (Cmd/Ctrl+Space)">●</button>
+        <button id="play" class="key" title="Play / Pause">▶</button>
+        <button id="stop" class="key" title="Stop">■</button>
+        <button id="loop" class="key" title="Loop playback" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11V9a3 3 0 0 1 3-3h11"/><path d="M15 3l3 3-3 3"/><path d="M20 13v2a3 3 0 0 1-3 3H6"/><path d="M9 21l-3-3 3-3"/></svg></button>
+      </div>
+    </div>
+
+    <div id="qwertyGroup" class="qwertygroup" role="group" aria-label="QWERTY MIDI">
+      <div class="grouplabel print">QWERTY MIDI</div>
+    <div class="tempobox qwertystep">
+      <div class="print">Octave</div>
+      <div class="keys">
+        <div id="octave" title="Octave the QWERTY keys play (Z/X step it); A plays C in it">4</div>
+        <div class="tempostep">
+          <button id="octUp" class="key small" title="Octave up (X)" aria-label="Octave up">+</button>
+          <button id="octDown" class="key small" title="Octave down (Z)" aria-label="Octave down">−</button>
+        </div>
+      </div>
+    </div>
+    <div class="tempobox qwertystep">
+      <div class="print">Velocity</div>
+      <div class="keys">
+        <div id="velocity" title="Velocity of QWERTY notes (C/V step it by 8)">100</div>
+        <div class="tempostep">
+          <button id="velUp" class="key small" title="Velocity up 8 (V; Shift: 1)" aria-label="Velocity up">+</button>
+          <button id="velDown" class="key small" title="Velocity down 8 (C; Shift: 1)" aria-label="Velocity down">−</button>
+        </div>
+      </div>
+    </div>
+    </div>
+    </div>
+
+    <div class="spacer"></div>
+    <div class="vent" aria-hidden="true"></div>
+
+    <div id="downloadGroup" class="transport" hidden>
+      <div class="keylabels print"><span class="slim">Download</span></div>
+      <div class="keys">
+        <button id="downloadBtn" class="key slim" title="Download the session as a ZIP of its .luna folder" aria-label="Download session"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg></button>
+      </div>
+    </div>
+
+    <div id="sessionPop" class="popup" hidden>
+      <div class="tabs"><button id="tabOpen" class="on">Open existing</button><button id="tabNew">New session</button></div>
+      <div id="paneOpen">
+        <input id="sessionSearch" type="search" placeholder="Search sessions" autocomplete="off">
+        <ul id="sessionList"></ul>
+      </div>
+      <form id="paneNew" hidden>
+        <input id="newSessionName" type="text" placeholder="Session name" autocomplete="off">
+        <div id="newSessionError" class="error"></div>
+        <div class="actions"><button type="submit" class="primary">Create</button></div>
+      </form>
+      <div class="note">LUNA keeps one session open at a time. Switching closes the current session; its state is kept on disk.</div>
+    </div>
+
+    <div id="trackMenu" class="popup menu" role="menu" hidden>
+      <div class="title"></div>
+      <button id="deleteTrack" type="button" role="menuitem">Delete track</button>
+    </div>
+
+    <div id="inputMenu" class="popup menu" role="menu" hidden>
+      <div class="title"></div>
+      <div class="items"></div>
+    </div>
+
+    <div id="fxPanel" class="popup fxpanel" role="dialog" hidden>
+      <div class="fxhead">
+        <button type="button" class="fxpower" title="Switch the effect on or off">On</button>
+        <div class="fxname"><span class="fxtitle print"></span><span class="fxbus"></span></div>
+        <button type="button" id="fxClose" class="fxclose" aria-label="Close">×</button>
+      </div>
+      <div class="fxtypes seg" role="group" aria-label="Type"></div>
+      <div class="fxswitches"></div>
+      <div class="fxknobs"></div>
+    </div>
+
+    <form id="trackPop" class="popup" hidden>
+      <input id="trackName" type="text" autocomplete="off">
+      <div class="seg"><button type="button" id="fmtMono" class="on">Mono</button><button type="button" id="fmtStereo">Stereo</button></div>
+      <div id="trackError" class="error"></div>
+      <div class="actions"><button type="button" id="trackCancel">Cancel</button><button type="submit" class="primary">Add</button></div>
+    </form>
+  </header>
+  <main class="panel"><div id="strips"></div></main>
+  <footer id="timeline" hidden>
+    <div id="tlGrip" role="separator" aria-orientation="horizontal" aria-label="Resize timeline" tabindex="0" title="Drag to resize, double-click to reset"></div>
+    <div id="tlHead" class="tlhead"><div id="tlName"></div><div class="buttons"><button class="mute" title="Mute">M</button><button class="solo" title="Solo">S</button><button class="arm" title="Record arm">REC</button><button class="mon" title="Input monitor">MON</button></div></div>
+    <div id="tlGain" class="tlgain"></div>
+    <canvas id="tlCanvas" aria-label="Timeline of the whole session for one track"></canvas>
+    <div id="tlPlayhead" aria-hidden="true" hidden></div>
+  </footer>
+  <div id="tlDrop" aria-hidden="true" hidden></div>
+  <div id="presetPanel" role="dialog" aria-label="New instrument track from a preset" hidden>
+    <div class="sheet">
+      <div class="head">
+        <b id="presetTitle">New Instrument Track</b>
+        <span id="presetCount"></span>
+        <button id="presetDone" type="button">Cancel</button>
+      </div>
+      <div class="head">
+        <input id="presetSearch" type="search" placeholder="Search instrument track presets and instrument presets" autocomplete="off">
+      </div>
+      <div id="presetTags">
+        <div id="presetChosen"></div>
+        <div id="presetTabs" role="tablist" aria-label="Tag groups"></div>
+        <div id="presetGroupTags" role="tabpanel"></div>
+      </div>
+      <ul id="presetList"></ul>
+    </div>
+  </div>
+  <script src="vendor/luna.global.js"></script>
+  <script src="vendor/luna-channel.global.js"></script>
+  <script src="logic.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>

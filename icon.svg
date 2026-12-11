@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 512 512">
+  <!-- StudioLo Add On icon: the brand block from the page header — the STUDIOLO
+       wordmark ("LO" in the accent orange) over MULTITRACK CASSETTE, on the
+       charcoal cassette-deck panel. -->
+  <defs>
+    <linearGradient id="deck" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b2b2e"/>
+      <stop offset="1" stop-color="#1e1e20"/>
+    </linearGradient>
+    <pattern id="grain" width="6" height="6" patternUnits="userSpaceOnUse">
+      <rect width="6" height="2" fill="#ffffff" opacity="0.016"/>
+      <rect y="2" width="6" height="2" fill="#000000" opacity="0.05"/>
+    </pattern>
+  </defs>
+
+  <!-- dark edge, panel face, grain, inset top highlight -->
+  <rect x="0" y="0" width="512" height="512" fill="#0a0a0a"/>
+  <rect x="4" y="4" width="504" height="504" fill="url(#deck)"/>
+  <rect x="4" y="4" width="504" height="504" fill="url(#grain)"/>
+  <rect x="4" y="4" width="504" height="4" fill="#ffffff" opacity="0.08"/>
+
+  <!-- wordmark: Studio in white, Lo in the accent orange -->
+  <text x="256" y="272" text-anchor="middle"
+        font-family="Helvetica Neue, Helvetica, Arial, sans-serif"
+        font-size="66" font-weight="500" letter-spacing="6.6"
+        fill="#f4f4ee">STUDIO<tspan fill="#e8472f" font-weight="600" letter-spacing="9.2" dx="4">LO</tspan></text>
+
+  <!-- subtitle print -->
+  <text x="256" y="326" text-anchor="middle"
+        font-family="Helvetica Neue, Helvetica, Arial, sans-serif"
+        font-size="20" font-weight="700" letter-spacing="4.4"
+        fill="#a6a6a0">MULTITRACK CASSETTE</text>
+</svg>
